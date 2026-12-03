@@ -4,8 +4,17 @@
 -- Returns one row per affected dataset for the given snapshot, classifying
 -- each as a whole-dataset event (dataset_added / dataset_removed) or a
 -- within-dataset change (changed), with dimension changes and level (position)
--- counts. The `time` dimension is excluded throughout: every dataset gains a
--- time position every period, so it would swamp the output.
+-- counts.
+--
+-- The `time` dimension is treated asymmetrically:
+--   - time ADDITIONS are excluded: every dataset gains a time position every
+--     period, so they would swamp the output. New periods are reported
+--     separately by get_new_periods (opt-in).
+--   - time REMOVALS are included in level_removed: a dropped period (e.g. the
+--     oldest year falling off a rolling window) breaks any query that filters
+--     on it, so it is a breaking change like any other removed level.
+-- Time never appears in dim_changes: a period removal is a level removal, and
+-- the time dimension itself is never added or removed.
 --
 -- Detection keys off from_snapshot_id / to_snapshot_id (integers), never off
 -- the valid_from / valid_to timestamps, to avoid microsecond-precision
@@ -75,25 +84,26 @@ AS $$
                count(*) FILTER (WHERE x.kind = 'added')   AS level_added,
                count(*) FILTER (WHERE x.kind = 'removed') AS level_removed
         FROM (
+            -- additions: time excluded (routine new periods are noise here)
             SELECT m.dataset, 'added' AS kind
             FROM eurostat.metabase m
             WHERE m.from_snapshot_id = p_snapshot_id
               AND m.dim <> 'time'
               AND m.dataset NOT IN (SELECT dataset FROM excluded)
             UNION ALL
+            -- removals: time INCLUDED (a dropped period is breaking)
             SELECT m.dataset, 'removed'
             FROM eurostat.metabase m
             WHERE m.to_snapshot_id = p_snapshot_id
-              AND m.dim <> 'time'
               AND m.dataset NOT IN (SELECT dataset FROM excluded)
         ) x
         GROUP BY x.dataset
     )
-    SELECT coalesce(d.dataset, p.dataset)                     AS dataset,
-           'changed'                                          AS event,
+    SELECT coalesce(d.dataset, p.dataset)                           AS dataset,
+           'changed'                                                AS event,
            string_agg(DISTINCT d.dim || ':' || d.change_type, ', ') AS dim_changes,
-           max(p.level_added)                                 AS level_added,
-           max(p.level_removed)                               AS level_removed
+           max(p.level_added)                                       AS level_added,
+           max(p.level_removed)                                     AS level_removed
     FROM dim_ev d
     FULL JOIN pos_ev p ON p.dataset = d.dataset
     GROUP BY coalesce(d.dataset, p.dataset)

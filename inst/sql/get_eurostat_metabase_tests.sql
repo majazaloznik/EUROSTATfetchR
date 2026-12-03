@@ -14,9 +14,9 @@
   -- Rows are keyed on from_snapshot_id / to_snapshot_id. valid_from / valid_to
 -- are set too (they are NOT NULL / meaningful) but the function ignores them.
 -- ============================================================================
-  BEGIN;
+BEGIN;
 DO $$
-  DECLARE
+DECLARE
 s1 BIGINT;
 s2 BIGINT;
 v_dim_changes TEXT;
@@ -28,7 +28,7 @@ BEGIN
 RAISE NOTICE 'Starting get_metabase_changes tests...';
 
 -- ---- snapshots ---------------------------------------------------------
-  INSERT INTO eurostat.snapshot (file_sha256, n_rows)
+INSERT INTO eurostat.snapshot (file_sha256, n_rows)
 VALUES ('test_sha_s1', 0) RETURNING snapshot_id INTO s1;
 INSERT INTO eurostat.snapshot (file_sha256, n_rows)
 VALUES ('test_sha_s2', 0) RETURNING snapshot_id INTO s2;
@@ -81,6 +81,11 @@ INSERT INTO eurostat.metabase VALUES
   INSERT INTO eurostat.metabase VALUES
 ('ds_stable', 'geo', 'DE', 1, now(), NULL, s1, NULL);
 
+-- ---- ds_time_drop : oldest period removed, dataset survives -----------
+INSERT INTO eurostat.metabase VALUES
+    ('ds_time_drop', 'geo',  'DE',   1, now(), NULL,  s1, NULL),   -- survives
+    ('ds_time_drop', 'time', '2013', 1, now(), now(), s1, s2),     -- dropped
+    ('ds_time_drop', 'time', '2014', 2, now(), NULL,  s1, NULL);   -- survives
 -- =======================================================================
   -- Assertions
 -- =======================================================================
@@ -143,8 +148,22 @@ ASSERT NOT EXISTS (
 
 -- Test 7: exactly the four expected datasets appear, no more
 SELECT count(*) INTO v_n FROM eurostat.get_metabase_changes(s2);
-ASSERT v_n = 4,
-format('expected 4 changed datasets, got %s', v_n);
+ASSERT v_n = 5,
+format('expected 5 changed datasets, got %s', v_n);
+
+
+
+-- Test 8: a dropped time period counts as a removed level (breaking)
+SELECT event, dim_changes, level_removed
+  INTO v_event, v_dim_changes, v_level_removed
+FROM eurostat.get_metabase_changes(s2)
+WHERE dataset = 'ds_time_drop';
+ASSERT v_event = 'changed',
+    format('ds_time_drop event should be changed, got %s', v_event);
+ASSERT v_level_removed = 1,
+    format('ds_time_drop level_removed should be 1, got %s', v_level_removed);
+ASSERT v_dim_changes IS NULL,
+    format('ds_time_drop should have no dim_changes, got %s', v_dim_changes);
 
 RAISE NOTICE 'All get_metabase_changes tests passed successfully';
 EXCEPTION WHEN OTHERS THEN
