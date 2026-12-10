@@ -2,9 +2,15 @@
 % Please edit documentation in R/importing.R
 \name{EUROSTAT_import_data_points}
 \alias{EUROSTAT_import_data_points}
-\title{Insert data points from BS}
+\title{Insert data points from Eurostat}
 \usage{
-EUROSTAT_import_data_points(code, con, schema = "platform", use_cache = FALSE)
+EUROSTAT_import_data_points(
+  code,
+  con,
+  schema = "platform",
+  use_cache = FALSE,
+  toc = NULL
+)
 }
 \arguments{
 \item{code}{Eurostat code name of the table}
@@ -14,17 +20,24 @@ EUROSTAT_import_data_points(code, con, schema = "platform", use_cache = FALSE)
 \item{schema}{Schema name}
 
 \item{use_cache}{logical, set to true for testing, false in production}
+
+\item{toc}{output of `eurostat::get_eurostat_toc()`. Pass it when importing
+several tables, so the table of contents is downloaded once; downloaded
+here if `NULL`.}
 }
 \value{
-Insertion results (invisibly)
+list(new_vintages, new_datapoints) (invisibly), both zero if
+  there was nothing new.
 }
 \description{
-Function to prepare and insert BS data points. The function first prepares
-the required vintages and inserts them, then prepares the data points
-table and inserts it. The function returns the results invisibly.
+Prepares and inserts the vintages, then the data points, for one table.
+"Nothing new" is not an error: it returns zero counts. Any other failure
+is raised, so callers can't mistake it for "nothing new". If the data
+import fails after vintages were inserted, the empty vintages are removed
+first, otherwise the next run would see "not new" and never retry.
 }
 \details{
-This is a BS specific function, which should be followed by the generic
-UMARimportR function to write the vintage hashes and clean up redundant
-vintages.
+This is a Eurostat specific function, which should be followed by the
+generic UMARimportR function to write the vintage hashes and clean up
+redundant vintages.
 }

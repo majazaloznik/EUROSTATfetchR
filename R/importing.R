@@ -85,54 +85,54 @@ EUROSTAT_import_structure <- function(con, code, source_id = 7, schema = "platfo
 }
 
 
-#' Insert data points from BS
+#' Insert data points from Eurostat
 #'
-#' Function to prepare and insert BS data points. The function first prepares
-#' the required vintages and inserts them, then prepares the data points
-#' table and inserts it. The function returns the results invisibly.
+#' Prepares and inserts the vintages, then the data points, for one table.
+#' "Nothing new" is not an error: it returns zero counts. Any other failure
+#' is raised, so callers can't mistake it for "nothing new". If the data
+#' import fails after vintages were inserted, the empty vintages are removed
+#' first, otherwise the next run would see "not new" and never retry.
 #'
-#' This is a BS specific function, which should be followed by the generic
-#' UMARimportR function to write the vintage hashes and clean up redundant
-#' vintages.
+#' This is a Eurostat specific function, which should be followed by the
+#' generic UMARimportR function to write the vintage hashes and clean up
+#' redundant vintages.
 #'
 #' @param code Eurostat code name of the table
 #' @param con Database connection
 #' @param schema Schema name
 #' @param use_cache logical, set to true for testing, false in production
+#' @param toc output of `eurostat::get_eurostat_toc()`. Pass it when importing
+#'   several tables, so the table of contents is downloaded once; downloaded
+#'   here if `NULL`.
 #'
-#' @return Insertion results (invisibly)
+#' @return list(new_vintages, new_datapoints) (invisibly), both zero if
+#'   there was nothing new.
 #' @export
-EUROSTAT_import_data_points <- function(code, con, schema = "platform", use_cache = FALSE) {
-  message("\n=================================================================")
+EUROSTAT_import_data_points <- function(code, con, schema = "platform", use_cache = FALSE,
+                                        toc = NULL) {
   message("Importing data points from: ", code)
-  message("=================================================================")
-  # collect outputs from the functions into one result list
-  result <- list()
-  toc <- eurostat::get_eurostat_toc()
-  # Try to prepare  vintage table but catch any errors
-  vintage_result <- tryCatch(
-    expr = {list(
-      vintages = prepare_vintage_table(code, con, toc, schema),
-      error = NULL)},
-    error = function(e) {
-      error_msg <- conditionMessage(e)
-      message("Note: ", error_msg)
-      return(list(
-        vintages = NULL,
-        error = error_msg))})
-  # Store error message if any
-  result$vintage_error <- vintage_result$error
-  # Only proceed with import if vintages were prepared successfully
-  if (!is.null(vintage_result$vintages)) {
-    # import vintages
-    result$vintages <- UMARimportR::insert_new_vintage(con, vintage_result$vintages, schema)
-    # Prepare data in eurostat-specific way
+  if (is.null(toc)) toc <- eurostat::get_eurostat_toc()
+
+  vintages <- tryCatch(
+    prepare_vintage_table(code, con, toc, schema),
+    eurostat_not_new = function(e) {
+      message("No new data for ", code)
+      NULL
+    })
+  if (is.null(vintages)) return(invisible(list(new_vintages = 0L, new_datapoints = 0L)))
+
+  new_vintages <- sum(UMARimportR::insert_new_vintage(con, vintages, schema)$count)
+
+  inserted <- tryCatch({
     prep_data <- prepare_eurostat_data_for_insert(code, con, schema, use_cache)
-    # Insert the prepared data
-    result$data <- UMARimportR::insert_prepared_data_points(prep_data, con, schema)
-  } else {
-    message("Skipping import for ", code, " due to vintage preparation issue: ", vintage_result$error)
-  }
-  invisible(result)
+    UMARimportR::insert_prepared_data_points(prep_data, con, schema)
+  }, error = function(e) {
+    UMARimportR::remove_empty_vintages(con, schema)
+    stop(sprintf("%s: data import failed (%s); empty vintages removed",
+                 code, conditionMessage(e)), call. = FALSE)
+  })
+
+  invisible(list(new_vintages = new_vintages,
+                 new_datapoints = inserted$datapoints_inserted))
 }
 

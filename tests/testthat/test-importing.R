@@ -17,10 +17,8 @@ test_that("EUROSTAT_import_data_points works correctly", {
   with_mock_db({
     con <- make_test_connection()
     result <- EUROSTAT_import_data_points("teicp270", con, schema = "platform")
-    expect_true(all(names(result) == c("vintages", "data")))
-    expect_true(all(names(result$data) == c("periods_inserted", "datapoints_inserted",
-                                            "flags_inserted")))
-    expect_true(result$data$datapoints_inserted == 12)
+    expect_named(result, c("new_vintages", "new_datapoints"))
+    expect_equal(result$new_datapoints, 44)
   })
 })
 
@@ -30,9 +28,38 @@ test_that("EUROSTAT_import_data_points works correctly", {
     con <- make_test_connection()
     expect_message(
       result <- EUROSTAT_import_data_points("teimf040", con, schema = "platform"),
-      "These vintages for table teimf040 are not new"
+      "No new data for teimf040"
     )
+    expect_equal(result, list(new_vintages = 0L, new_datapoints = 0L))
   })
 })
 
 
+
+
+test_that("EUROSTAT_import_data_points raises other vintage errors", {
+  local_mocked_bindings(prepare_vintage_table = function(...) stop("toc missing"))
+  expect_error(EUROSTAT_import_data_points("X", con = NULL, toc = data.frame()), "toc missing")
+})
+
+test_that("EUROSTAT_import_data_points removes empty vintages when the data insert fails", {
+  removed <- FALSE
+  local_mocked_bindings(
+    prepare_vintage_table = function(...) data.frame(series_id = 1, published = Sys.Date()),
+    prepare_eurostat_data_for_insert = function(...) stop("boom"))
+  local_mocked_bindings(
+    insert_new_vintage = function(...) data.frame(count = 1L),
+    remove_empty_vintages = function(...) removed <<- TRUE,
+    .package = "UMARimportR")
+  expect_error(EUROSTAT_import_data_points("X", con = NULL, toc = data.frame()),
+               "X: data import failed \\(boom\\); empty vintages removed")
+  expect_true(removed)
+})
+
+test_that("prepare_vintage_table fails clearly for a code missing from the toc", {
+  local_mocked_bindings(
+    sql_get_table_id_from_table_code = function(...) 1,
+    .package = "UMARaccessR")
+  toc <- data.frame(code = "other", last.update.of.data = "01.12.2026")
+  expect_error(prepare_vintage_table("X", con = NULL, toc), "No last update date for X")
+})

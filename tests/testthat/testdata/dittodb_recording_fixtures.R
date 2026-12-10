@@ -46,14 +46,14 @@ dittodb::stop_db_capturing()
 
 start_db_capturing()
 con_test <- make_test_connection()
-toc <- eurostat::get_eurostat_toc()
+toc <- test_toc()
 table_table <- prepare_table_table("apro_mt_ls_r", toc, con_test)
 stop_db_capturing()
 
 
 dittodb::start_db_capturing()
 con_test <- make_test_connection()
-toc <- eurostat::get_eurostat_toc()
+toc <- test_toc()
 
 # Now capture the prepare_category_table_table calls
 prepare_category_table_table("apro_mt_ls_r", toc, con_test, source_id = 7)
@@ -211,7 +211,7 @@ dittodb::stop_db_capturing()
 
 dittodb::start_db_capturing()
 con_test <- make_test_connection()
-result <- EUROSTAT_import_data_points("teicp270", con_test, schema = "platform")
+result <- EUROSTAT_import_data_points("teicp000", con_test, schema = "platform")
 dittodb::stop_db_capturing()
 
 

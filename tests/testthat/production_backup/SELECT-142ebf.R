@@ -1,3 +1,3 @@
-structure(list(column_name = c("value", "TIME_PERIOD", "geo", 
-"interval_id", "time", "flag", "int_rt")), class = "data.frame", row.names = c(NA, 
--7L))
+structure(list(column_name = c("interval_id", "coicop18", "unit", 
+"geo", "flag", "TIME_PERIOD", "value", "time")), class = "data.frame", row.names = c(NA, 
+-8L))

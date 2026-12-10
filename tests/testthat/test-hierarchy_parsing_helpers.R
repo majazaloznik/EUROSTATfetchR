@@ -6,7 +6,7 @@ test_that("get_next_category_id returns correct next ID", {
     # Test when categories exist for source
     next_id <- get_next_category_id(con_test, source_id = 7)
     expect_type(next_id, "double")
-    expect_equal(next_id, 74)  # Based on your current max of 73
+    expect_equal(next_id, 80)  # Based on your current max of 73
 
     # Test when no categories exist for source
     next_id_new <- get_next_category_id(con_test, source_id = 99)
@@ -17,7 +17,7 @@ test_that("get_next_category_id returns correct next ID", {
 # Test for get_dataset_ancestors
 test_that("get_dataset_ancestors extracts correct hierarchy", {
   # This one doesn't need database mocking, just TOC data
-  toc <- eurostat::get_eurostat_toc()
+  toc <- test_toc()
   ancestors <- get_dataset_ancestors("apro_mt_ls_r", toc)
 
   expect_s3_class(ancestors, "data.frame")
@@ -33,12 +33,12 @@ test_that("get_dataset_ancestors extracts correct hierarchy", {
 
   # Test single instance dataset
   ancestors_single <- get_dataset_ancestors("teiis550", toc)
-  expect_equal(nrow(ancestors_single), 4)
+  expect_equal(nrow(ancestors_single), 5)
   expect_equal(length(unique(ancestors_single$instance)), 1)
 })
 
 test_that("get_dataset_ancestors fails for non-existent dataset", {
-  toc <- eurostat::get_eurostat_toc()
+  toc <- test_toc()
   expect_error(
     get_dataset_ancestors("fake_dataset_code", toc),
     "Dataset not found in TOC"

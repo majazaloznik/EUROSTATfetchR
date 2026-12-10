@@ -12,7 +12,8 @@
 #' @param schema the schema to use for the connection, default is "platform"
 #'
 #' @return a dataframe with the `series_id` and `published` columns
-#' for all the series in this table.
+#' for all the series in this table. If the publication date is already in
+#' the database, raises an error of class `eurostat_not_new`.
 #' @export
 #'
 prepare_vintage_table <- function(code, con, toc, schema = "platform"){
@@ -23,12 +24,19 @@ prepare_vintage_table <- function(code, con, toc, schema = "platform"){
     dplyr::summarise(last.update.of.data = dplyr::first(last.update.of.data)) |>
     dplyr::pull(last.update.of.data) |>
     as.Date(format = "%d.%m.%Y")
+  if (length(published) == 0 || is.na(published)) {
+    stop("No last update date for ", code, " in the Eurostat table of contents", call. = FALSE)
+  }
   last_published <- UMARaccessR::sql_get_last_publication_date_from_table_id(tbl_id, con, schema)
   if(!is.null(last_published) && published == last_published) {
-    stop(paste0("These vintages for table ", code,
-                " are not new, they will not be inserted again."))
+    stop(structure(
+      class = c("eurostat_not_new", "error", "condition"),
+      list(message = paste0("These vintages for table ", code,
+                            " are not new, they will not be inserted again."),
+           call = NULL)))
   } else {
     series_ids <- UMARaccessR::sql_get_series_ids_from_table_id(tbl_id, con, schema)
+    if (nrow(series_ids) == 0) stop("No series in the database for table ", code, call. = FALSE)
     data.frame(series_ids, published) |>
       dplyr::rename(series_id = id)
   }

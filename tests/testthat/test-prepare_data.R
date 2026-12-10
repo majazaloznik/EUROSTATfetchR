@@ -1,7 +1,7 @@
 test_that("prepare_vintage_table works", {
   dittodb::with_mock_db({
     con_test <- make_test_connection()
-    toc <- eurostat::get_eurostat_toc()
+    toc <- test_toc()
     result <- prepare_vintage_table("apro_mt_ls_r", con_test, toc)
 
     expect_s3_class(result, "data.frame")

@@ -17,7 +17,8 @@ prepare_vintage_table(code, con, toc, schema = "platform")
 }
 \value{
 a dataframe with the `series_id` and `published` columns
-for all the series in this table.
+for all the series in this table. If the publication date is already in
+the database, raises an error of class `eurostat_not_new`.
 }
 \description{
 Helper function that populates the vintage table with the new vintages. It gets
