@@ -125,7 +125,11 @@ EUROSTAT_import_data_points <- function(code, con, schema = "platform", use_cach
 
   inserted <- tryCatch({
     prep_data <- prepare_eurostat_data_for_insert(code, con, schema, use_cache)
-    UMARimportR::insert_prepared_data_points(prep_data, con, schema)
+    res <- UMARimportR::insert_prepared_data_points(prep_data, con, schema)
+    # a new vintage with no data points would become the latest vintage and
+    # vintage_cleanup would then delete the last good one
+    if (res$datapoints_inserted == 0) stop("no data points inserted", call. = FALSE)
+    res
   }, error = function(e) {
     UMARimportR::remove_empty_vintages(con, schema)
     stop(sprintf("%s: data import failed (%s); empty vintages removed",

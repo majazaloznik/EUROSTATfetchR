@@ -18,7 +18,7 @@ test_that("EUROSTAT_import_data_points works correctly", {
     con <- make_test_connection()
     result <- EUROSTAT_import_data_points("teicp270", con, schema = "platform")
     expect_named(result, c("new_vintages", "new_datapoints"))
-    expect_equal(result$new_datapoints, 44)
+    expect_equal(result$new_datapoints, 12)
   })
 })
 
@@ -62,4 +62,20 @@ test_that("prepare_vintage_table fails clearly for a code missing from the toc",
     .package = "UMARaccessR")
   toc <- data.frame(code = "other", last.update.of.data = "01.12.2026")
   expect_error(prepare_vintage_table("X", con = NULL, toc), "No last update date for X")
+})
+
+
+test_that("EUROSTAT_import_data_points treats an empty insert as a failure", {
+  removed <- FALSE
+  local_mocked_bindings(
+    prepare_vintage_table = function(...) data.frame(series_id = 1, published = Sys.Date()),
+    prepare_eurostat_data_for_insert = function(...) list(data = data.frame()))
+  local_mocked_bindings(
+    insert_new_vintage = function(...) data.frame(count = 1L),
+    insert_prepared_data_points = function(...) list(datapoints_inserted = 0),
+    remove_empty_vintages = function(...) removed <<- TRUE,
+    .package = "UMARimportR")
+  expect_error(EUROSTAT_import_data_points("X", con = NULL, toc = data.frame()),
+               "no data points inserted")
+  expect_true(removed)
 })

@@ -72,9 +72,23 @@ prepare_eurostat_data_for_insert <- function(code, con, schema = "platform", use
   dim_list <- split(dim_levels_in_db$level_value, dim_levels_in_db$dimension)
   names(dim_list)<- make.names(names(dim_list))
   dim_cols <- names(dim_list)
+  missing_dims <- setdiff(dim_cols, names(raw))
+  if (length(missing_dims)) {
+    stop(code, ": dimension(s) in the database but not in the Eurostat data: ",
+         toString(missing_dims), call. = FALSE)
+  }
+  missing_levels <- purrr::compact(purrr::imap(dim_list, \(lv, col) setdiff(lv, unique(raw[[col]]))))
+  if (length(missing_levels)) {
+    warning(code, ": levels in the database but not in the Eurostat data: ",
+            paste(names(missing_levels), purrr::map_chr(missing_levels, toString),
+                  sep = " = ", collapse = "; "), call. = FALSE)
+  }
   keep_rows <- rep(TRUE, nrow(raw))
   for (col in dim_cols) {
     keep_rows <- keep_rows & raw[[col]] %in% dim_list[[col]]
+  }
+  if (!any(keep_rows)) {
+    stop(code, ": none of the tracked dimension levels are in the Eurostat data", call. = FALSE)
   }
   df <- raw[keep_rows, ] |>
     dplyr::rename(value = values,
